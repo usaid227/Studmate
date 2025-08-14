@@ -1,0 +1,72 @@
+import streamlit as st
+import fitz  # from PyMuPDF
+import google.generativeai as genai
+import os  # Import the os module to get environment variables
+
+
+api_key = os.getenv("GOOGLE_API_KEY", "YOUR_API_KEY_HERE")
+genai.configure(api_key=api_key)
+
+
+
+def extract_text_from_pdf(uploaded_file):
+    """Extracts text from a PDF file uploaded via Streamlit."""
+
+    doc = fitz.open(stream=uploaded_file.read(), filetype="pdf")
+    text = ""
+
+    for page in doc:
+        text += page.get_text()
+    return text
+
+
+
+def ask_question(question, context):
+    """Sends a question and document context to the Gemini model for an answer."""
+
+    model = genai.GenerativeModel(model_name="gemini-1.5-flash")
+
+
+    prompt = f"""
+You are an AI tutor. Answer the student's question based on the context below.
+Context:
+{context}
+Question: {question}
+Answer:"""
+
+    response = model.generate_content(prompt)
+    return response.text.strip()
+
+
+# --- Streamlit UI Components ---
+st.set_page_config(page_title="PDF Q&A Tutor", layout="wide")
+st.title("AI-Powered PDF Q&A Tutor")
+
+with st.sidebar:
+    st.header("Upload Your PDF")
+    uploaded_pdf = st.file_uploader("Choose a PDF file", type="pdf")
+
+# Check if a PDF has been uploaded
+if uploaded_pdf:
+    # Use a spinner to show that text extraction is in progress
+    with st.spinner("Extracting text..."):
+        pdf_text = extract_text_from_pdf(uploaded_pdf)
+        st.success("Text extracted from PDF!")
+
+    # Input for the user's question
+    user_question = st.text_input("Ask a question from your PDF:")
+
+    # Only proceed if the user has entered a question
+    if user_question:
+        # Use a spinner while waiting for the Gemini API response
+        with st.spinner("Thinking..."):
+            try:
+                answer = ask_question(user_question, pdf_text)
+                st.markdown("### Answer")
+                st.write(answer)
+            except Exception as e:
+                # Catch any errors from the API call and display them
+                st.error(f"Gemini error: {e}")
+else:
+    # Display an instruction message if no PDF is uploaded
+    st.info("Please upload a PDF to begin.")
